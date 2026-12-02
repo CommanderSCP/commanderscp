@@ -9,6 +9,37 @@ durable record of each such exception so the label is never a mystery in the git
 
 ## Log
 
+### zod 4.4 → 4.6 re-emission: RFC 3339 seconds, and nullable as a type list (2026-12-02)
+
+**Approved by the owner, 2026-12-02** ("Approve"), on #428, which clears the prod-audit gate (5y).
+zod `<4.6.6` carries GHSA-mrhx-c7xc-m3w5 (HIGH: memory exhaustion validating oversized constrained
+collections). The fix exists only on 4.6.6 and later, and upgrading re-emits the `/v1` spec. No source
+schema in `packages/schemas` changed.
+
+**What changes:**
+
+- **Real, behavioural:** zod's `date-time` pattern now **requires seconds** whenever the time carries `Z`
+  or an offset, as RFC 3339 requires. Before, `2026-01-01T10:00Z` validated, and now it is a 400. zod has
+  no option to restore the old pattern. A repo-wide `grep -rna` census of `apps packages tools deploy docs`
+  found no minute-precision timestamp literal in our code, fixtures or docs. External clients sending one
+  are affected.
+- **Representation only:** a nullable field is emitted as `type: ["string","null"]` instead of
+  `anyOf: [{type: string}, {type: null}]`. The two are equivalent in JSON Schema 2020-12.
+
+**What the gate reports** (vendored oasdiff, `breaking <main's spec> <this spec> --fail-on ERR`, exit 1):
+
+    19 changes: 6 error, 13 warning, 0 info
+    3× error [request-property-list-of-types-narrowed]  DELETE /change-sources/{sourceKind}/mappings
+       (pathPattern, refPattern, repoPattern: anyOf → type list; the same set of types)
+    1× error [request-body-any-of-removed]     POST /federation/imports
+    1× error [request-property-one-of-removed] POST /pipelines/evidence
+    1× error [response-property-one-of-added]  GET /changes/{id}/explain
+    13× warning [request-property-pattern-changed]  (the date-time seconds change)
+
+oasdiff matches `anyOf`/`oneOf` members by content. A member whose nested date-time pattern or nullable
+form was re-emitted therefore reads as one member removed and another added, which is the source of the
+three `*-of-*` errors.
+
 ### Wave-target observations upward — one `JournalEntryKind` value (2026-09-19)
 
 **Spec:** [docs/proposals/pipeline-mockup-data.md](../../docs/proposals/pipeline-mockup-data.md) §5.3
