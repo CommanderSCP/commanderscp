@@ -160,6 +160,13 @@ export async function loginAndSeedDemoData(
     .update(sessions)
     .set({ expiresAt: new Date(0) })
     .where(eq(sessions.userId, admin.id));
+  // THE line a caller may wait on before logging in with the printed password. Between the
+  // changePassword above and the reset just done, the account's password is the scratch one, so
+  // a login with the printed password is a 401. "demo data ready" (seedDemoData's own last line)
+  // is printed INSIDE that window and is NOT safe to wait on. Exact text is read by
+  // scripts/lib/wait-for-demo-seed.sh. It must NOT contain the phrase "one-time password": every
+  // scripts/e2e-*.sh extracts the password from the LAST log line containing it (#428 hit this).
+  log.info("seed: complete — bootstrap admin password restored to the value printed at startup");
 }
 
 /** `pnpm seed` standalone entrypoint. See docs/server.md §92. */
