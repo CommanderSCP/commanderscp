@@ -21,7 +21,7 @@ wait_for_demo_seed() {
   echo "==> waiting for the demo seed to finish (SCP_SEED_DEMO=true resets the admin password last)"
   for i in $(seq 1 "$timeout"); do
     logs="$("${_compose[@]}" logs scp 2>/dev/null)"
-    if printf '%s' "$logs" | grep -q "seed: complete — bootstrap admin reset to its printed one-time password"; then
+    if printf '%s' "$logs" | grep -q "seed: complete — bootstrap admin password restored to the value printed at startup"; then
       echo "demo seed complete (after ${i}s)"
       return 0
     fi
