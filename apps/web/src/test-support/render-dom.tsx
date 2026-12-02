@@ -35,11 +35,18 @@ export function typeInto(input: HTMLInputElement, value: string): void {
   fire(input, new Event("input", { bubbles: true }));
 }
 
-/** Flush pending microtasks (an awaited mutation, a resolved promise) inside `act`, so state updates
- *  they trigger have landed before the next assertion. */
+/** Flush pending work (an awaited mutation, a resolved promise, a scheduled notification) inside
+ *  `act`, so state updates it triggers have landed before the next assertion.
+ *
+ *  ONE MACROTASK, NOT ONE MICROTASK. TanStack Query hands results to components through its
+ *  notifyManager, which schedules with `setTimeout(0)`. A microtask-only flush never reaches that
+ *  timer, so a test that polls `flush()` N times was counting microtasks against a timer. It passed
+ *  or failed by how many microtasks happened to precede the timer, which a dependency bump changes
+ *  (seen as a 1-in-3 failure of source-allowlist-card.test.tsx). Yielding to the timer queue makes
+ *  every flush cover both. */
 export async function flush(): Promise<void> {
   await act(async () => {
-    await Promise.resolve();
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   });
 }
 

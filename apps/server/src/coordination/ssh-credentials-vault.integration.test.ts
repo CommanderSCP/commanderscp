@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { GenericContainer, type StartedTestContainer } from "testcontainers";
+import { GenericContainer, Wait, type StartedTestContainer } from "testcontainers";
 import { VaultSshAuthority, generateEphemeralSshKeypair } from "./ssh-credentials.js";
 
 /**
@@ -33,15 +33,37 @@ describe("VaultSshAuthority against a real Vault (Testcontainers)", () => {
   }
 
   beforeAll(async () => {
-    vault = await new GenericContainer(VAULT_IMAGE)
-      // Dev mode: in-memory, unsealed, one known root token. Appropriate here precisely because the
-      // subject under test is SCP's REQUEST, not Vault's storage or seal behaviour.
-      .withEnvironment({
-        VAULT_DEV_ROOT_TOKEN_ID: ROOT_TOKEN,
-        VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
-      })
-      .withExposedPorts(8200)
-      .start();
+    // Vault's own output, kept so that a container that exits during startup FAILS WITH ITS REASON.
+    // Without this, a dead container surfaced only as testcontainers' "(HTTP code 409) container
+    // stopped/paused … is not running", which says that it died and nothing about why.
+    const output: string[] = [];
+    try {
+      vault = await new GenericContainer(VAULT_IMAGE)
+        // Dev mode: in-memory, unsealed, one known root token. Appropriate here precisely because the
+        // subject under test is SCP's REQUEST, not Vault's storage or seal behaviour.
+        .withEnvironment({
+          VAULT_DEV_ROOT_TOKEN_ID: ROOT_TOKEN,
+          VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200",
+          // The image's entrypoint runs `setcap cap_ipc_lock=+ep` on the vault binary unless told
+          // not to, and Vault then tries to mlock(2) its memory. Both depend on the runner's kernel
+          // and Docker capability defaults rather than on anything under test, so neither is
+          // attempted: memory locking protects secrets from swap, and this Vault holds nothing.
+          SKIP_SETCAP: "true",
+          VAULT_DISABLE_MLOCK: "true"
+        })
+        .withExposedPorts(8200)
+        // Ready means Vault answers as initialized, unsealed and active, not merely that the port opened.
+        .withWaitStrategy(Wait.forHttp("/v1/sys/health", 8200).forStatusCode(200))
+        .withLogConsumer((stream) => {
+          stream.on("data", (line: Buffer | string) => output.push(String(line)));
+        })
+        .start();
+    } catch (err) {
+      throw new Error(
+        `Vault container failed to start: ${(err as Error).message}\n--- Vault output ---\n${output.join("")}`,
+        { cause: err }
+      );
+    }
     baseUrl = `http://${vault.getHost()}:${vault.getMappedPort(8200)}`;
 
     // The operator-side setup an organization would already have done. SCP performs NONE of this —
