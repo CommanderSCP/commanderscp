@@ -2035,6 +2035,12 @@ function registerEdgeCommands(
 export function buildProgram(): Command {
   const program = new Command();
   program.name("scp").description("CommanderSCP CLI").version("0.0.0");
+  // Root options (`-V`/`--version`) are recognised ONLY before the subcommand. Without this,
+  // commander scans every argument for them, so an option VALUE beginning with `-V` was taken as
+  // the version flag. `scp login --password -Vx…` printed "0.0.0" and exited 0 without logging in.
+  // A base64url random password starts with `-V` about once in 4096 (#428; this was the
+  // long-standing cli-runner.ts "credentials never appeared" flake).
+  program.enablePositionalOptions();
 
   program
     .command("login")

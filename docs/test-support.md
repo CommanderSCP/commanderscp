@@ -22,6 +22,17 @@ used to sit inline. Each source file below carries a one-line headline at the si
 
 ### §1. Confirmed flake: the next command sees no credentials
 
+> **ROOT CAUSE FOUND (2026-12-02, #428).** It was not a filesystem visibility delay. The diagnostic
+> added in #418 captured `login stdout: "0.0.0"` with an empty configDir. That is the CLI printing
+> its **version**. The root program had no `enablePositionalOptions()`, so commander took any
+> argument beginning with `-V`, including the VALUE of `--password`, as the root `-V`/`--version`
+> flag. `randomPassword()` is base64url, so about one generated password in 4096 starts with
+> `-V`. Then `login` printed `0.0.0`, exited 0, and wrote nothing. Fixed in
+> `packages/cli/src/cli.ts`, and proved by `packages/cli/src/root-option-value-cli.test.ts`,
+> which turns red when the fix is removed. The poll below stays as a cheap guard. The history is
+> kept because it shows how the property hid: the symptom ("credentials missing") was far from
+> the cause (argument parsing).
+
 Confirmed flake (2026-07-31, CI run 30631863957 job 91160378014): `scp login` exits 0, but the VERY NEXT `scp <cmd>` in the same session occasionally sees "Not logged in" — `credentials.json` not yet visible to the next `node <CLI_BIN>` subprocess's `readFile`, despite `login`'s own `saveCredentials` being fully awaited before that process exits. Root cause NOT found: per-session `configDir` isolation (this file), the `port: 0` server binding (harness.ts), and every awaited subprocess call were all confirmed correct by code review, and two full local `test:integration` runs (95 files / 791 tests each) produced zero repro. Whatever the underlying cause — most plausibly a CI-runner-specific filesystem visibility delay between two independently spawned processes — a fresh child process's `readFile` of a file another process just wrote is exactly the boundary this credentials round-trip crosses, so guard it directly here rather than masking the symptom with a blanket test retry: after `login`, poll for a parseable `credentials.json` (bounded, short) before handing control back to the caller.
 
 BUDGET RAISED 2026-08-02 (CI run 30770220554 job 91556316977). The guard fired for real and still lost: 5 attempts at `50 * attempt` is 500 ms of total patience, on a shard whose tests took 916 s — i.e. a heavily loaded runner, which is exactly the condition the delay needs and the condition under which 500 ms is thinnest. The guard's PURPOSE is to outlast a visibility delay of unknown length, so a budget that short was never the right shape; this is the same fix, sized honestly.

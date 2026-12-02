@@ -49,7 +49,12 @@ describe("VaultSshAuthority against a real Vault (Testcontainers)", () => {
           // and Docker capability defaults rather than on anything under test, so neither is
           // attempted: memory locking protects secrets from swap, and this Vault holds nothing.
           SKIP_SETCAP: "true",
-          VAULT_DISABLE_MLOCK: "true"
+          VAULT_DISABLE_MLOCK: "true",
+          // MEASURED on CI (#428), via the output capture below: "listen tcp4 0.0.0.0:8200: socket:
+          // function not implemented". Go 1.24+ opens listeners as multipath TCP by default and
+          // falls back to plain TCP only on EPROTONOSUPPORT/ENOPROTOOPT; the runner's seccomp
+          // answers the MPTCP socket() with ENOSYS, so Vault died instead of falling back.
+          GODEBUG: "multipathtcp=0"
         })
         .withExposedPorts(8200)
         // Ready means Vault answers as initialized, unsealed and active, not merely that the port opened.
