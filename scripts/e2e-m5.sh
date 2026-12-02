@@ -91,6 +91,9 @@ for i in $(seq 1 60); do
   sleep 1
 done
 
+source "${ROOT_DIR}/scripts/lib/wait-for-demo-seed.sh"
+wait_for_demo_seed COMPOSE
+
 echo "==> extracting the bootstrap admin one-time password from server logs"
 BOOTSTRAP_LOG_LINE="$("${COMPOSE[@]}" logs scp 2>/dev/null | grep -i "one-time password" | tail -n1)"
 if [ -z "$BOOTSTRAP_LOG_LINE" ]; then

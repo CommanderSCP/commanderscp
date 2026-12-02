@@ -106,18 +106,10 @@ ORG_NAME="default"
 #
 # Waiting for the demo seed via the LOG LINE seed.ts itself prints, not an authenticated API
 # poll — this script has no session to poll with anymore, and doesn't need one.
-echo "==> waiting for the demo seed (SCP_SEED_DEMO=true, seed.ts) to land"
-for i in $(seq 1 30); do
-  if "${COMPOSE[@]}" logs scp 2>/dev/null | grep -q "seed: demo data ready"; then
-    echo "demo seed present (after ${i}s)"
-    break
-  fi
-  if [ "$i" -eq 30 ]; then
-    echo "demo seed did not land in time" >&2
-    exit 1
-  fi
-  sleep 1
-done
+# The shared helper waits for the line seed.ts prints AFTER it resets the admin password, not
+# "seed: demo data ready", which is printed before the reset (see the helper's header).
+source "${ROOT_DIR}/scripts/lib/wait-for-demo-seed.sh"
+wait_for_demo_seed COMPOSE
 
 echo "==> running apps/web's Playwright suite (Chromium) against the compose stack"
 export PLAYWRIGHT_BASE_URL="$BASE_URL"
